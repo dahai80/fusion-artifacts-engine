@@ -146,7 +146,19 @@ class ArtifactEngine:
         project_id: str | None = None,
         metadata: dict | None = None,
         owner_user_id: str | None = None, ownership_type: str | None = None,
+        image_input: dict | None = None,
     ) -> tuple[Artifact, ArtifactVersion, str]:
+        vision_meta: dict = {}
+        if image_input is not None:
+            # Issue #142: explicit opt-in vision path; no image_input -> behavior unchanged.
+            from fusion_artifacts_engine import vision
+
+            content, vision_meta = await vision.run_vision_chain(
+                self.config, self.visual_dispatcher, image_input
+            )
+            artifact_type = "html"
+            kind = infer_kind(artifact_type)
+            metadata = {**(metadata or {}), **vision_meta}
         artifact_id = generate_artifact_id(self.config.artifact_id_prefix)
         now = time.time()
         if not summary:

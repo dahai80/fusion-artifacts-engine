@@ -160,6 +160,7 @@ def _flatten_yaml_config(data: dict[str, Any]) -> dict[str, Any]:
             "model": ("ai_model", None),
             "timeout": ("ai_timeout", None),
             "api_key": ("ai_api_key", None),
+            "vision_model": ("ai_vision_model", None),
         },
         "ipc": {
             "enabled": ("ipc_enabled", None),
@@ -420,6 +421,9 @@ class ArtifactEngineConfig(BaseModel):
     ai_model: str = Field(default="")
     ai_timeout: float = Field(default=120.0)
     ai_api_key: str = Field(default="")
+    # Issue #142: vision chain - VLM model used when artifact.create carries image_input.
+    # Empty = auto-pick the first /v1/models entry whose name contains "vl".
+    ai_vision_model: str = Field(default="")
 
     @property
     def gateway_service_key_path(self) -> Path:

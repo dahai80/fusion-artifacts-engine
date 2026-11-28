@@ -18,6 +18,16 @@ source_of_truth:
 
 All notable changes to fusion-artifacts-engine are documented here.
 
+## 0.7.23 - 2026-11-28
+
+### Added
+
+- Issue #142 (multimodal chain, phase-2 gate): image input -> fusion-mlx VLM -> rendered visual artifact -> existing share contract.
+  - `artifact.create` accepts an explicit opt-in `image_input` object (`url` or `base64` + optional `media_type` + optional `prompt`); callers without the field are completely unaffected. When present, the engine calls the fusion-mlx VLM (OpenAI-compatible image parts) and stores the rendered `flow_card` HTML artifact (type forced to `html`), fully consumable via the existing share/deep-link contract (`artifact.create_share` / `artifact.get_shared` / `GET /s/{share_id}`).
+  - VLM model resolution: new `ai.vision_model` config (default empty = auto-pick the first `/v1/models` entry whose name contains "vl"); reuses `ai_base_url` / `ai_api_key` / `ai_timeout`.
+  - Failure policy: VLM outages never crash artifact creation — the artifact is still created with `metadata.vision_status: "failed"` + `vision_error`, loud `logger.error`; malformed `image_input` (no url/base64, non-image media_type, non-object) is a caller-side `ValueError`.
+  - New `fusion_artifacts_engine/vision.py` (VLM contract + deterministic description -> schema-valid flow_card DSL; engine keeps a thin delegation per the H7 pattern); 13 unit tests with a mocked VLM endpoint + 1 live test (`FUSION_VISION_LIVE=1`, skip-unless-VLM-loaded).
+
 ## 0.7.22 - 2026-11-28
 
 ### Added

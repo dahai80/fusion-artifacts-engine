@@ -269,7 +269,7 @@ curl -X POST http://127.0.0.1:11451 \
 
 | Method | Params | Description |
 |---|---|---|
-| `artifact.create` | session_id, name, type, content, summary?, change_log?, kind?, project_id?, metadata? | Create artifact + v1 |
+| `artifact.create` | session_id, name, type, content, summary?, change_log?, kind?, project_id?, metadata?, image_input? | Create artifact + v1; `image_input` (opt-in, issue #142) runs the vision chain: `{url} or {base64, media_type?, prompt?}` -> fusion-mlx VLM -> rendered visual artifact (type forced `html`, `metadata.vision_status` ok/failed) |
 | `artifact.get` | artifact_id, project_id? | Get metadata |
 | `artifact.get_content` | artifact_id, version? | Get version content |
 | `artifact.list` | session_id, include_deleted?, project_id?, metadata_filter? | List session artifacts |
@@ -1043,6 +1043,27 @@ Consumer contract (cowork/design/code): prompt assembly should carry the ref + T
 - **Rolling summary**: when an artifact's version count reaches `long_context.summary_threshold` (default 5), the engine asks fusion-mlx (`/v1/chat/completions`, ≤120 words) to summarize the version-change digest, writes it to `artifact.summary` (so every subsequent `ref_text` carries it), and stamps `metadata.summary_version` for per-version idempotency. Threshold `0` disables.
 - **RAG archival**: when a new version supersedes the current one, the superseded version's content is pushed to fusion-rag (`POST /bases/{kb}/documents/ingest`, `doc_name=<artifact_id>_v<N>.txt`, metadata `artifact_id`/`artifact_version`/`artifact_type`). `metadata.archived_versions` guarantees one archive per version. fusion-rag unreachable/4xx → warning log, version creation unaffected. Old versions stay queryable: `POST /bases/fusion-artifacts/search` filtered by `artifact_id`.
 - **Config** (`long_context` section): `summary_threshold` (5), `summary_model` ("" = mlx default), `mlx_url`, `mlx_api_key` ("" = `FUSION_MLX_API_KEY`), `rag_enabled` (true), `rag_url` (`http://127.0.0.1:11436/kb` — the `/kb` prefix is fusion-rag's app-level route), `rag_api_key` ("" = `FUSION_RAG_API_KEY`), `rag_kb_id` (`fusion-artifacts`). Env overrides: `FUSION_ARTIFACTS_LC_SUMMARY_THRESHOLD`, `_LC_RAG_ENABLED`, `_LC_MLX_URL`, `_LC_RAG_URL`.
+
+## Vision Chain (issue #142)
+
+One image-in -> artifact-out path, nightly-verified (phase-2 capability gate):
+
+- **Opt-in input**: `artifact.create` (and REST `POST /api/v1/artifacts/create`) accepts
+  `image_input`: either `{"url": "https://..."}` (or a `data:` URI) or
+  `{"base64": "...", "media_type": "image/png"}`, plus an optional `prompt` override.
+  Without `image_input` the create path is byte-for-byte unchanged.
+- **VLM call**: the engine posts OpenAI-compatible image parts to the fusion-mlx
+  `/v1/chat/completions` (`ai_base_url`). Model resolution: `ai.vision_model` config
+  first (default empty), else the first `/v1/models` entry whose name contains `vl`
+  (e.g. `mlx-community--Qwen2.5-VL-7B-Instruct-4bit`).
+- **Rendering**: the VLM description is converted deterministically (code, not the
+  model) into a schema-valid `flow_card` DSL and rendered through the existing
+  visual dispatcher (3-level fallback, 100% render guarantee). The created artifact
+  is type `html` and is consumable via the existing share/deep-link contract:
+  `artifact.create_share` -> `artifact.get_shared` -> `GET /s/{share_id}`.
+- **Failure policy**: VLM outage never fails the create — loud `logger.error` and the
+  artifact is stored with `metadata.vision_status: "failed"` / `vision_error`. A
+  malformed `image_input` is a caller-side `ValueError`.
 
 ## Artifact Card Deep-Link Contract (issue #78)
 

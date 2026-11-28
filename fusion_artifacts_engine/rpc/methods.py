@@ -247,6 +247,14 @@ class RPCHandler:
                     "deduplicated": True,
                 }
             metadata["_idempotency_key"] = idem_key
+        # Issue #142: explicit opt-in vision path. When image_input is present the
+        # engine calls the fusion-mlx VLM and stores the rendered visual artifact;
+        # absence of the field leaves existing callers completely unaffected.
+        image_input = params.get("image_input")
+        if image_input is not None and not isinstance(image_input, dict):
+            raise ValueError(
+                f"image_input must be an object, got: {type(image_input).__name__}"
+            )
         artifact, version, ref_text = await self.engine.create_artifact(
             session_id=params["session_id"],
             name=params["name"],
@@ -261,6 +269,7 @@ class RPCHandler:
             # default None = single-tenant
             owner_user_id=params.get("owner_user_id"),
             ownership_type=params.get("ownership_type"),
+            image_input=image_input,
         )
         await self._publish(
             "artifact.created", artifact.id, artifact_id=artifact.id, kind=artifact.kind
