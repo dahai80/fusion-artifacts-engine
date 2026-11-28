@@ -1,10 +1,11 @@
 import asyncio
 import logging
+import time
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
-from fusion_artifacts_engine import ai_client, long_context
+from fusion_artifacts_engine import ai_client, long_context, vision
 from fusion_artifacts_engine.engine import ArtifactEngine
 from fusion_artifacts_engine.office_ingest import maybe_write_back
 from fusion_artifacts_engine.ref_parser import generate_ref_text
@@ -124,6 +125,7 @@ class RPCHandler:
     def _build_methods(self) -> dict:
         return {
             "artifact.create": self._create,
+            "artifact.create_from_image": self._create_from_image,
             "artifact.get": self._get,
             "artifact.get_content": self._get_content,
             "artifact.list": self._list,
@@ -209,6 +211,33 @@ class RPCHandler:
             "ping": self._ping,
         }
 
+    async def _idempotent_replay(self, session_id: str, key: str, project_id: str | None) -> dict | None:
+        # #141/#142: shared create-replay lookup. Returns the original
+        # create-response shape (deduplicated: true) when the key was already
+        # used within the same session/project, else None.
+        existing = await asyncio.to_thread(
+            self.engine.storage.list_artifacts,
+            session_id, False, project_id,
+            {"_idempotency_key": key},
+        )
+        if not existing:
+            return None
+        art = existing[0]
+        version = await asyncio.to_thread(
+            self.engine.storage.get_version, art.id, art.current_version
+        )
+        ref_text = generate_ref_text(
+            art.id, art.name, art.type, art.current_version,
+            version.size_bytes if version else 0, art.summary,
+        )
+        logger.info("Idempotent create replay: key=%s artifact_id=%s", key, art.id)
+        return {
+            "artifact": art.model_dump(),
+            "version": version.model_dump() if version else None,
+            "ref_text": ref_text,
+            "deduplicated": True,
+        }
+
     async def _create(self, params: dict) -> dict:
         valid_types = ("code", "markdown", "html", "react", "svg", "mermaid", "data")
         if params.get("type") not in valid_types:
@@ -223,29 +252,11 @@ class RPCHandler:
         idem_key = params.get("idempotency_key")
         metadata = dict(params.get("metadata") or {})
         if idem_key:
-            existing = await asyncio.to_thread(
-                self.engine.storage.list_artifacts,
-                params["session_id"], False, params.get("project_id"),
-                {"_idempotency_key": idem_key},
+            replay = await self._idempotent_replay(
+                params["session_id"], idem_key, params.get("project_id")
             )
-            if existing:
-                art = existing[0]
-                version = await asyncio.to_thread(
-                    self.engine.storage.get_version, art.id, art.current_version
-                )
-                ref_text = generate_ref_text(
-                    art.id, art.name, art.type, art.current_version,
-                    version.size_bytes if version else 0, art.summary,
-                )
-                logger.info(
-                    "Idempotent create replay: key=%s artifact_id=%s", idem_key, art.id
-                )
-                return {
-                    "artifact": art.model_dump(),
-                    "version": version.model_dump() if version else None,
-                    "ref_text": ref_text,
-                    "deduplicated": True,
-                }
+            if replay is not None:
+                return replay
             metadata["_idempotency_key"] = idem_key
         artifact, version, ref_text = await self.engine.create_artifact(
             session_id=params["session_id"],
@@ -269,6 +280,75 @@ class RPCHandler:
             "artifact": artifact.model_dump(),
             "version": version.model_dump(),
             "ref_text": ref_text,
+        }
+
+    async def _create_from_image(self, params: dict) -> dict:
+        # #142: image -> VLM description -> artifact. The artifact is a normal
+        # markdown/mermaid artifact, so share/deep-link/render all work unchanged.
+        image = params.get("image")
+        if not image or not isinstance(image, str):
+            raise ValueError("image is required (data URL, base64, http(s) URL, or file path)")
+        session_id = params["session_id"]
+        idem_key = params.get("idempotency_key")
+        if idem_key:
+            replay = await self._idempotent_replay(
+                session_id, idem_key, params.get("project_id")
+            )
+            if replay is not None:
+                return replay
+        prompt = params.get("prompt") or (
+            "Describe this image factually: overall content, any text visible in the "
+            "image (verbatim), notable objects, colors, and layout. If the image is a "
+            "diagram or chart, additionally output a mermaid block that reproduces its "
+            "structure."
+        )
+        cfg = self.engine.config
+        try:
+            vlm = await vision.describe_image(
+                base_url=cfg.ai_base_url,
+                api_key=cfg.ai_api_key,
+                model=params.get("model") or cfg.ai_vlm_model,
+                image=image,
+                prompt=prompt,
+                timeout=cfg.ai_timeout,
+            )
+        except vision.VisionError as e:
+            raise BusinessRuleError(f"image analysis failed: {e}") from e
+        text = vlm["text"].strip()
+        # A fenced mermaid block means the image was a diagram: store it as a
+        # mermaid artifact so the GUI/render chain displays it visually.
+        artifact_type = "markdown"
+        if "```mermaid" in text:
+            artifact_type = "mermaid"
+        name = params.get("name") or f"image-{int(time.time())}"
+        content = (
+            f"# {name}\n\n"
+            f"Source: image analysis via `{vlm['model']}`.\n\n{text}\n"
+        )
+        metadata = dict(params.get("metadata") or {})
+        if idem_key:
+            metadata["_idempotency_key"] = idem_key
+        artifact, version, ref_text = await self.engine.create_artifact(
+            session_id=session_id,
+            name=name,
+            artifact_type=artifact_type,
+            content=content,
+            summary=params.get("summary", ""),
+            change_log=params.get("change_log", "Created from image analysis"),
+            kind=params.get("kind"),
+            project_id=params.get("project_id"),
+            metadata=metadata or None,
+            owner_user_id=params.get("owner_user_id"),
+            ownership_type=params.get("ownership_type"),
+        )
+        await self._publish(
+            "artifact.created", artifact.id, artifact_id=artifact.id, kind=artifact.kind
+        )
+        return {
+            "artifact": artifact.model_dump(),
+            "version": version.model_dump(),
+            "ref_text": ref_text,
+            "vlm": {"model": vlm["model"], "text_chars": len(text)},
         }
 
     async def _get(self, params: dict) -> dict:

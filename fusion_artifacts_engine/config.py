@@ -160,6 +160,7 @@ def _flatten_yaml_config(data: dict[str, Any]) -> dict[str, Any]:
             "model": ("ai_model", None),
             "timeout": ("ai_timeout", None),
             "api_key": ("ai_api_key", None),
+            "vlm_model": ("ai_vlm_model", None),
         },
         "ipc": {
             "enabled": ("ipc_enabled", None),
@@ -420,6 +421,9 @@ class ArtifactEngineConfig(BaseModel):
     ai_model: str = Field(default="")
     ai_timeout: float = Field(default=120.0)
     ai_api_key: str = Field(default="")
+    # #142: vision-language model for artifact.create_from_image. Empty = the
+    # Qwen2.5-VL default served by fusion-mlx (image parts on /v1/chat/completions).
+    ai_vlm_model: str = Field(default="")
 
     @property
     def gateway_service_key_path(self) -> Path:

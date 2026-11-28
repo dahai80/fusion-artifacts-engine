@@ -37,6 +37,16 @@ source_of_truth:
 | `allow_no_auth` | 默认 `false`(fail-closed);`true` 跳过 `X-API-Key` 校验,仅限开发环境 |
 | API key | 密钥配置项;请求以 `X-API-Key` 头携带 |
 
+## ai
+
+| 键 | 说明 |
+|---|---|
+| `base_url` | fusion-mlx 地址(默认 `http://127.0.0.1:11434`);`ai.generate`/`ai.list_models`/`artifact.create_from_image` 共用 |
+| `model` | 文本生成模型;空 = 取 `/v1/models` 第一个 |
+| `vlm_model` | 图像理解模型(v0.7.23);空 = `mlx-community/Qwen2.5-VL-7B-Instruct-4bit` |
+| `api_key` | 上游 fusion-mlx 的 Bearer key |
+| `timeout` | 上游请求超时秒数 |
+
 ## rate_limit
 
 | 键 | 说明 |
