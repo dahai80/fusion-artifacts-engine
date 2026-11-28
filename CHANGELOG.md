@@ -7,7 +7,7 @@ doc_type: changelog
 title: { zh: "变更日志", en: "Changelog" }
 audience: engineer
 status: draft
-version: 0.7.23
+version: 0.7.24
 updated: 2026-11-28
 owner: "@dahai"
 source_of_truth:
@@ -17,6 +17,12 @@ source_of_truth:
 # Changelog
 
 All notable changes to fusion-artifacts-engine are documented here.
+
+## 0.7.24 - 2026-11-29
+
+### Fixed
+
+- #142 hotfix: `artifact.create_from_image` with a base64 image longer than NAME_MAX (255) crashed with a bare `-32603 internal error` — `Path.is_file()` raises `OSError [Errno 63] "File name too long"` instead of returning `False`. The stat call is now guarded and falls through to the base64 branch; regression test with a >255-char blob (caught live on a 96×96 PNG release smoke; the 1px test blobs masked it).
 
 ## 0.7.23 - 2026-11-28
 
