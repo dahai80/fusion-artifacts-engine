@@ -123,3 +123,10 @@ def test_to_data_url_base64_with_slashes_not_mistaken_for_path():
     raw = base64.b64encode(b"\xff" * 48).decode()
     assert "/" in raw
     assert vision._to_data_url(raw).endswith("," + raw)
+
+
+def test_to_data_url_long_base64_not_stat_as_path():
+    # a base64 blob longer than NAME_MAX raises OSError[Errno 63] from
+    # os.stat (not ValueError) — must fall through to the base64 branch
+    raw = base64.b64encode(b"\x89PNG-real-image-bytes" * 40).decode()
+    assert vision._to_data_url(raw).endswith("," + raw)
