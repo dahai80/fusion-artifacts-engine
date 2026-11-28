@@ -33,7 +33,13 @@ def _to_data_url(image: str) -> str:
         b64 = base64.b64encode(resp.content).decode()
         return f"data:{mime};base64,{b64}"
     path = Path(image).expanduser()
-    if path.is_file():
+    try:
+        is_file = path.is_file()
+    except OSError:
+        # Long base64 blobs are not valid path names; os.stat raises
+        # OSError[Errno 63] ("File name too long") instead of returning False.
+        is_file = False
+    if is_file:
         b64 = base64.b64encode(path.read_bytes()).decode()
         return f"data:image/png;base64,{b64}"
     try:
