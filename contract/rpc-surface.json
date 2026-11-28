@@ -9,6 +9,7 @@
     "artifact.create",
     "artifact.create_external",
     "artifact.create_folder",
+    "artifact.create_from_image",
     "artifact.create_share",
     "artifact.create_snapshot",
     "artifact.delete",
@@ -65,5 +66,5 @@
     "ping",
     "render.visual"
   ],
-  "count": 64
+  "count": 65
 }

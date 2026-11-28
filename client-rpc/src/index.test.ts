@@ -13,6 +13,7 @@ const contract = JSON.parse(
 // added engine method that is neither wrapped nor listed here fails CI, and
 // so does a stale entry for a removed method.
 const UNWRAPPED_ALLOWLIST: ReadonlySet<string> = new Set([
+  "artifact.create_from_image",
   "artifact.export",
   "artifact.export_session",
   "artifact.import",

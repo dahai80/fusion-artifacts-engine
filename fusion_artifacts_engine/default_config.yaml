@@ -142,3 +142,5 @@ ai:
   timeout: 120.0
   # 空=不发送 Authorization 头（fusion-mlx 本地默认无鉴权）
   api_key: ""
+  # #142: VLM for artifact.create_from_image; empty = Qwen2.5-VL default
+  vlm_model: ""

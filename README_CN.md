@@ -152,6 +152,7 @@ curl -X POST http://127.0.0.1:11451 \
 | `artifact.auto_compact` | artifact_id, token_budget | 自动压缩产物至令牌预算内 |
 | `artifact.version_diff` | artifact_id, from_version, to_version | 两版本间统一差异对比 |
 | `artifact.render` | content, session_id, lang_hint, project_id? | 自动检测类型，创建可渲染产物 |
+| `artifact.create_from_image` | session_id, name?, image, prompt?, idempotency_key?, project_id? | 通过 fusion-mlx VLM 分析图像（data URL / base64 / http(s) URL / 本地路径），创建 markdown 产物（VLM 输出含 mermaid 代码块时类型为 mermaid） |
 | `artifact.check_safety` | messages, output_budget | 令牌预算安全检查 |
 | `artifact.inject` | messages, output_budget | **已下线 (运维6)**：抛 `-32005` NotImplementedError；请用 `context.budget` + `check_safety` |
 | `artifact.interact` | artifact_id, action, payload, session_id? | **已下线 (运维6)**：抛 `-32005` NotImplementedError；不支持动作分发 |
@@ -749,6 +750,7 @@ gateway:
 - **详情视图** — 三态预览：HTML/React 在沙箱 iframe 中渲染（`sandbox="allow-scripts allow-forms allow-popups"`，blob URL — 不内联回显产物字节）、markdown 经 `marked` 渲染、代码/数据以文本展示；版本时间线支持对比（统一 diff、着色）与一键回滚；引用会话反向查询（来自持久化事件）；分享创建/撤销/复制链接。恢复/remix 确认使用应用内弹窗（不用原生 `confirm`，规范 S6）。
 - **内容编辑器**（v0.7.5, issue #96）— 编辑按钮对全部类型（markdown/html/code/data）打开代码模式 textarea——v0.7.4 的 PPT/设计新建框产物也因此可编辑（issue #98）；保存走 `artifact.update` + `expected_content_hash` 乐观锁（`-32002` 冲突显式提示"内容已被其他会话修改"，绝不静默覆盖），落为新版本 `source=manual`。
 - **AI 生成与迭代**（v0.7.5, issue #97）— 新增 `ai.generate` / `ai.list_models` RPC：服务端薄代理到 fusion-mlx 的 OpenAI 兼容 `/v1/chat/completions`（免 CORS，走引擎鉴权）。配置段 `ai`（`base_url` 默认 `http://127.0.0.1:11434`、`model` 空=取 `/v1/models` 第一个、`timeout`、`api_key`）。GUI 两个入口：详情页"AI 修改"卡片（提示词 → 模型重写全文 → 新版本 `source=ai_generation`，模型下拉来自 `ai.list_models`）和库页"AI 生成"框（提示词 + 类型选择 → 生成 markdown/html/code/data → 建产物并打开）。模型输出客户端去代码围栏；建议部署时用 `ai.model` 钉死对话模型（自动选取可能拿到图像模型）。
+- **多模态图像 → 产物**（v0.7.23, issue #142）— 新增 `artifact.create_from_image` RPC：接受图像（`data:image/...` URL、裸 base64、`http(s)` URL、或相对引擎进程 CWD 解析的本地路径），经 OpenAI image_url content parts 送 fusion-mlx VLM（配置 `ai.vlm_model`，默认 `mlx-community/Qwen2.5-VL-7B-Instruct-4bit`），创建 markdown 产物（VLM 输出含 ```mermaid 代码块时类型为 `mermaid`）。支持 `idempotency_key` 重放去重（与 `artifact.create` 共用），发布 `artifact.created`，返回值带 `vlm.model` / `vlm.text_chars`。VLM 失败映射为 `-32004` 业务错误并内联原因；路径形状但文件不存在的图像会得到明确的 "local image file not found" 提示（相对引擎 CWD 而非调用方）。回归：fusion-eval 5 个 `artifacts-a31..a35-vision-*` 任务（颜色 / data URL / OCR / 图表→mermaid / 幂等重放）打活栈。
 
 - **Shell 集成**（v0.7.3，`fusion-web-ui-spec-1015` S7/S8/S9）— 经 `/shell/` 代理访问（或 `?embedded=1`）时隐藏模块自有顶部导航并跟随宿主 Shell：主题取 `fusion.shell.theme` + `fusion:theme` 事件，语言取 `fusion.shell.lang` + `fusion:lang` 事件（`@fusion/web-sdk` 就绪前以同源 storage 桥接过渡）。独立运行保留本地切换按钮。视觉语言对齐规范：`rounded-lg` 卡片 / `rounded-md` 控件、平面用边框不用阴影、Lucide 图标 16/20/24 三档、间距 4 的倍数、暗色默认。
 - **RPC 全量接入**（v0.7.12，issue #116）— GUI 消费的 JSON-RPC 方法从 16 个扩展到约 35 个，补齐 2026-11-04 跨项目审计发现的 Web 面缺口：

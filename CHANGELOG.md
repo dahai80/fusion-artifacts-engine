@@ -7,7 +7,7 @@ doc_type: changelog
 title: { zh: "变更日志", en: "Changelog" }
 audience: engineer
 status: draft
-version: 0.7.22
+version: 0.7.23
 updated: 2026-11-28
 owner: "@dahai"
 source_of_truth:
@@ -17,6 +17,16 @@ source_of_truth:
 # Changelog
 
 All notable changes to fusion-artifacts-engine are documented here.
+
+## 0.7.23 - 2026-11-28
+
+### Added
+
+- Issue #142 (multimodal chain E2E): `artifact.create_from_image` — image in, structured artifact out, on the live stack.
+  - `vision.py` — image normalization (data URL / bare base64 / `http(s)` URL download with MIME check / local file path resolved against the engine process CWD) + async VLM call to fusion-mlx's OpenAI-compatible `/v1/chat/completions` with `image_url` content parts. A path-shaped input that does not exist fails with an explicit "local image file not found" hint (engine CWD, not the caller's — live repro from the eval harness where the agent passed a workspace-relative path).
+  - `rpc/methods.py` — `artifact.create_from_image`: creates a markdown artifact (type `mermaid` when the VLM emits a ```mermaid fence), stamps `_idempotency_key` and publishes `artifact.created`; `idempotency_key` replay dedupe shared with `artifact.create` via the new `_idempotent_replay` helper (dedupe happens before the VLM call — replays never spend inference); VLM failures map to `-32004` with the cause inline and no artifact is left behind. Config: `ai.vlm_model` (default `mlx-community/Qwen2.5-VL-7B-Instruct-4bit`).
+  - `contract/rpc-surface.json` regenerated (65 methods) + client-rpc allowlist entry; README/README_CN method table + AI section, config-reference `ai` section (incl. `vlm_model`).
+  - Verified live: real Qwen2.5-VL-7B on fusion-mlx :11434 analyzed a generated PNG; artifact content carried the ground-truth description; public share returned 200. Eval regression: 5 `artifacts-a31..a35-vision-*` core tasks in fusion-eval (color-file / color-dataurl / text-OCR / diagram→mermaid / idempotent replay) with hidden verify scripts hard-asserting VLM output against the live daemon.
 
 ## 0.7.22 - 2026-11-28
 
