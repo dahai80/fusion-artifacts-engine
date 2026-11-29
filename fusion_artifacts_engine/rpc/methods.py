@@ -272,6 +272,11 @@ class RPCHandler:
             # default None = single-tenant
             owner_user_id=params.get("owner_user_id"),
             ownership_type=params.get("ownership_type"),
+            # #157: provenance fields artifact.list_by_source filters on —
+            # dropped here they made RPC-created artifacts unlistable by source.
+            source_module=params.get("source_module"),
+            workspace_id=params.get("workspace_id"),
+            workflow_run_id=params.get("workflow_run_id"),
         )
         await self._publish(
             "artifact.created", artifact.id, artifact_id=artifact.id, kind=artifact.kind

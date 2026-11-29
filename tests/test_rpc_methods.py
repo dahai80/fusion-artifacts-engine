@@ -637,3 +637,34 @@ def test_request_id_unique_per_request(rpc_server):
         timeout=5.0,
     )
     assert r1.headers.get("X-Request-ID") != r2.headers.get("X-Request-ID")
+
+
+def test_create_provenance_list_by_source_roundtrip(rpc_server):
+    # #157: artifact.create RPC dropped source_module/workspace_id/workflow_run_id,
+    # so RPC-created artifacts were never returned by artifact.list_by_source.
+    r = rpc(
+        "artifact.create",
+        {
+            "session_id": "s_prov",
+            "name": "prov.py",
+            "type": "code",
+            "content": "x = 1",
+            "source_module": "mod-a",
+            "workspace_id": "ws-1",
+            "workflow_run_id": "run-1",
+        },
+    )
+    art = r["result"]["artifact"]
+    assert art["source_module"] == "mod-a"
+    assert art["workspace_id"] == "ws-1"
+    assert art["workflow_run_id"] == "run-1"
+
+    listed = rpc("artifact.list_by_source", {"source_module": "mod-a"})
+    ids = [a["id"] for a in listed["result"]["artifacts"]]
+    assert art["id"] in ids
+
+    scoped = rpc("artifact.list_by_source", {"source_module": "mod-a", "workspace_id": "ws-2"})
+    assert art["id"] not in [a["id"] for a in scoped["result"]["artifacts"]]
+
+    run_scoped = rpc("artifact.list_by_source", {"source_module": "mod-a", "workflow_run_id": "run-1"})
+    assert art["id"] in [a["id"] for a in run_scoped["result"]["artifacts"]]
