@@ -146,6 +146,28 @@ describe("transport", () => {
     }
   });
 
+  test("default fetch works without a wrapper (issue #145, browser Illegal invocation)", async () => {
+    // Browsers lose the receiver when a bare fetch reference is stored and
+    // called later, throwing "Illegal invocation". The client must bind the
+    // default to globalThis at construction. Simulate by patching
+    // globalThis.fetch with an unbound-style mock and constructing with no
+    // options.fetch — the call must still go through the patched global.
+    const original = globalThis.fetch;
+    let called = false;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      called = true;
+      return ok({ version: "0.7.24" });
+    }) as typeof fetch;
+    try {
+      const client = new ArtifactsClient("http://127.0.0.1:11451");
+      const result = await client.ping();
+      expect(result).toEqual({ version: "0.7.24" });
+      expect(called).toBe(true);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   test("create passes idempotency_key through", async () => {
     let body: Record<string, unknown> | null = null;
     const fetchImpl: typeof fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
