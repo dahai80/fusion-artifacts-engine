@@ -133,7 +133,6 @@ class ArtifactEngine:
         # H7: delegate to ShareManager.shutdown (R2 final flush prevents count loss)
         self.share_mgr.shutdown()
 
-
     async def create_artifact(
         self,
         session_id: str,
@@ -146,6 +145,7 @@ class ArtifactEngine:
         project_id: str | None = None,
         metadata: dict | None = None,
         owner_user_id: str | None = None, ownership_type: str | None = None,
+        source_module: str | None = None, workspace_id: str | None = None, workflow_run_id: str | None = None,
     ) -> tuple[Artifact, ArtifactVersion, str]:
         artifact_id = generate_artifact_id(self.config.artifact_id_prefix)
         now = time.time()
@@ -164,6 +164,7 @@ class ArtifactEngine:
             summary=summary,
             created_at=now, updated_at=now,
             owner_user_id=owner_user_id, ownership_type=ownership_type if ownership_type is not None else "free",
+            source_module=source_module, workspace_id=workspace_id, workflow_run_id=workflow_run_id,  # #157: provenance for list_by_source
         )
         size = _size_bytes(content)
         sections = extract_sections(content, artifact_type)
