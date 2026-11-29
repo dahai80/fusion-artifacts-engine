@@ -130,3 +130,53 @@ def test_to_data_url_long_base64_not_stat_as_path():
     # os.stat (not ValueError) — must fall through to the base64 branch
     raw = base64.b64encode(b"\x89PNG-real-image-bytes" * 40).decode()
     assert vision._to_data_url(raw).endswith("," + raw)
+
+
+def test_to_data_url_size_cap_data_url_and_base64():
+    # #154: decoded-size cap enforced on the data URL and bare base64 branches
+    small = base64.b64encode(b"x" * 100).decode()
+    assert vision._to_data_url(small, max_bytes=1000).endswith(small)
+    url = "data:image/png;base64," + small
+    assert vision._to_data_url(url, max_bytes=1000) == url
+    big = base64.b64encode(b"y" * (1001 * 4 // 3)).decode()
+    with pytest.raises(vision.VisionError, match="image too large"):
+        vision._to_data_url(big, max_bytes=1000)
+    with pytest.raises(vision.VisionError, match="image too large"):
+        vision._to_data_url("data:image/png;base64," + big, max_bytes=1000)
+
+
+def test_to_data_url_size_cap_local_file(tmp_path):
+    import os
+
+    f = tmp_path / "big.png"
+    f.write_bytes(b"z" * 1001)
+    with pytest.raises(vision.VisionError, match="image too large"):
+        vision._to_data_url(str(f), max_bytes=1000)
+    # under the cap it passes through
+    out = vision._to_data_url(str(f), max_bytes=1001)
+    assert out.startswith("data:image/png;base64,")
+    assert os.path.exists(f)
+
+
+def test_to_data_url_no_cap_backwards_compatible():
+    raw = base64.b64encode(b"w" * 4096).decode()
+    assert vision._to_data_url(raw).endswith(raw)
+
+
+def test_config_default_vlm_max_image_bytes():
+    cfg = ArtifactEngineConfig(storage_root="/tmp/issue154-unused")
+    assert cfg.ai_vlm_max_image_bytes == 5 * 1024 * 1024
+
+
+async def test_create_from_image_oversized_image_business_error(engine):
+    import base64 as b64
+
+    from fusion_artifacts_engine.rpc.errors import BusinessRuleError
+
+    h = RPCHandler(engine)
+    big = b64.b64encode(b"\x00" * 7000 * 1024).decode()
+    with pytest.raises(BusinessRuleError, match="image too large"):
+        await h.dispatch(
+            "artifact.create_from_image",
+            {"session_id": "s", "name": "n", "image": big},
+        )

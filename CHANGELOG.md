@@ -18,6 +18,15 @@ source_of_truth:
 
 All notable changes to fusion-artifacts-engine are documented here.
 
+## 0.7.26 - 2026-11-29
+
+### Changed
+
+- Issue #154 (vision hardening carry-over from the superseded #146 review):
+  - New `ai.vlm_max_image_bytes` config (default 5242880 = 5MB decoded) enforced in `vision._to_data_url` on every input branch — data URL, bare base64, http(s) download, local file. Oversized payloads fail fast with a loud `-32004` business error instead of passing the body-limit check and blowing up inside the VLM request. Unit tests on both sides of the cap for data-URL/base64 and local-file branches, plus a no-cap backward-compat test and an RPC-level oversized-image test.
+  - README/README_CN/config-reference: documented the cap, and noted that the empty `ai.vlm_model` fallback is the hardcoded Qwen2.5-VL constant — production deployments should pin the model explicitly.
+  - Item 3 of the issue (eval contract check) required no change: the fusion-eval a31-vision-* verifiers drive the shipped `artifact.create_from_image` + `artifact.get_content` surface; no reference to the superseded `image_input`/`vision_status` contract exists.
+
 ## 0.7.25 - 2026-11-29
 
 ### Fixed

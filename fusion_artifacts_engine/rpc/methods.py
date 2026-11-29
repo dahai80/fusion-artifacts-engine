@@ -311,6 +311,7 @@ class RPCHandler:
                 image=image,
                 prompt=prompt,
                 timeout=cfg.ai_timeout,
+                max_image_bytes=cfg.ai_vlm_max_image_bytes,
             )
         except vision.VisionError as e:
             raise BusinessRuleError(f"image analysis failed: {e}") from e

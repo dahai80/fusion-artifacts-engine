@@ -17,11 +17,27 @@ class VisionError(Exception):
     pass
 
 
-def _to_data_url(image: str) -> str:
+def _decoded_base64_len(payload: str) -> int:
+    # Exact decoded size without materializing the bytes: 3 bytes per 4 chars,
+    # minus padding characters in the last quantum.
+    pad = len(payload) - len(payload.rstrip("="))
+    return max(0, len(payload) * 3 // 4 - pad)
+
+
+def _to_data_url(image: str, max_bytes: int | None = None) -> str:
     # Accepts: data URL | bare base64 | http(s) URL | local file path.
     # Everything is normalized to a data URL so the VLM call never depends on
     # the mlx server being able to fetch remote URLs.
+    # max_bytes (#154): decoded-image size cap enforced on EVERY branch with a
+    # loud VisionError (mapped to -32004 by the RPC layer), so oversized
+    # payloads fail fast at the caller instead of blowing up the VLM request.
     if image.startswith("data:image/"):
+        _, _, payload = image.partition(",")
+        if max_bytes is not None and _decoded_base64_len(payload) > max_bytes:
+            raise VisionError(
+                f"image too large: ~{_decoded_base64_len(payload)} decoded bytes "
+                f"exceeds ai.vlm_max_image_bytes={max_bytes}"
+            )
         return image
     if image.startswith(("http://", "https://")):
         resp = httpx.get(image, timeout=30.0, follow_redirects=True)
@@ -30,6 +46,11 @@ def _to_data_url(image: str) -> str:
         mime = resp.headers.get("content-type", "image/png").split(";")[0]
         if not mime.startswith("image/"):
             raise VisionError(f"remote url is not an image: {mime}")
+        if max_bytes is not None and len(resp.content) > max_bytes:
+            raise VisionError(
+                f"image too large: {len(resp.content)} downloaded bytes "
+                f"exceeds ai.vlm_max_image_bytes={max_bytes}"
+            )
         b64 = base64.b64encode(resp.content).decode()
         return f"data:{mime};base64,{b64}"
     path = Path(image).expanduser()
@@ -40,7 +61,13 @@ def _to_data_url(image: str) -> str:
         # OSError[Errno 63] ("File name too long") instead of returning False.
         is_file = False
     if is_file:
-        b64 = base64.b64encode(path.read_bytes()).decode()
+        data = path.read_bytes()
+        if max_bytes is not None and len(data) > max_bytes:
+            raise VisionError(
+                f"image too large: {len(data)} file bytes "
+                f"exceeds ai.vlm_max_image_bytes={max_bytes}"
+            )
+        b64 = base64.b64encode(data).decode()
         return f"data:image/png;base64,{b64}"
     try:
         base64.b64decode(image, validate=True)
@@ -53,6 +80,11 @@ def _to_data_url(image: str) -> str:
             f"local image file not found: {image} (resolved relative to the "
             "engine process working directory, not the caller's)"
         )
+    if max_bytes is not None and _decoded_base64_len(image) > max_bytes:
+        raise VisionError(
+            f"image too large: ~{_decoded_base64_len(image)} decoded bytes "
+            f"exceeds ai.vlm_max_image_bytes={max_bytes}"
+        )
     return f"data:image/png;base64,{image}"
 
 
@@ -64,8 +96,9 @@ async def describe_image(
     prompt: str,
     timeout: float,
     max_tokens: int = 1024,
+    max_image_bytes: int | None = None,
 ) -> dict:
-    data_url = await asyncio.to_thread(_to_data_url, image)
+    data_url = await asyncio.to_thread(_to_data_url, image, max_image_bytes)
     used_model = model or DEFAULT_VLM_MODEL
     headers = {}
     if api_key:
