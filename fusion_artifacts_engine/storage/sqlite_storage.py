@@ -119,6 +119,70 @@ def _clamp_pagination(page, page_size, max_size: int = 500) -> tuple[int, int]:
     return page, page_size
 
 
+def _artifact_filter_conditions(filters: dict) -> tuple[list, list]:
+    # Shared WHERE-clause builder for artifact listings (list_all_artifacts,
+    # list_recycle — issue #144). Returns (conditions, params) WITHOUT the
+    # is_deleted term; callers prepend their own liveness condition. Unknown
+    # filter keys are ignored (same behavior as before the extraction).
+    conditions: list = []
+    params: list = []
+    ownership_type = filters.get("ownership_type")
+    if ownership_type:
+        conditions.append("ownership_type = ?")
+        params.append(ownership_type)
+    project_id = filters.get("project_id")
+    if project_id:
+        conditions.append("project_id = ?")
+        params.append(project_id)
+    artifact_type = filters.get("type")
+    if artifact_type:
+        conditions.append("type = ?")
+        params.append(artifact_type)
+    kind = filters.get("kind")
+    if kind:
+        conditions.append("kind = ?")
+        params.append(kind)
+    is_starred = filters.get("is_starred")
+    if is_starred is not None:
+        conditions.append("is_starred = ?")
+        params.append(_coerce_bool("is_starred", is_starred))
+    is_pinned = filters.get("is_pinned")
+    if is_pinned is not None:
+        conditions.append("is_pinned = ?")
+        params.append(_coerce_bool("is_pinned", is_pinned))
+    folder_id = filters.get("folder_id")
+    if folder_id:
+        conditions.append("folder_id = ?")
+        params.append(folder_id)
+    tag_id = filters.get("tag_id")
+    if tag_id:
+        conditions.append(
+            "id IN (SELECT artifact_id FROM artifact_tag_map WHERE tag_id = ?)"
+        )
+        params.append(tag_id)
+    in_project_kb = filters.get("in_project_kb")
+    if in_project_kb is not None:
+        conditions.append("in_project_kb = ?")
+        params.append(_coerce_bool("in_project_kb", in_project_kb))
+    name_search = filters.get("name_search")
+    if name_search:
+        conditions.append("name LIKE ?")
+        params.append(f"%{name_search}%")
+    owner_user_id = filters.get("owner_user_id")
+    if owner_user_id:
+        conditions.append("owner_user_id = ?")
+        params.append(owner_user_id)
+    since = filters.get("since")
+    if since is not None:
+        conditions.append("created_at >= ?")
+        params.append(_coerce_float("since", since))
+    until = filters.get("until")
+    if until is not None:
+        conditions.append("created_at <= ?")
+        params.append(_coerce_float("until", until))
+    return conditions, params
+
+
 def _decode_cursor(cursor: str) -> tuple[float | None, str]:
     # P2-7/F6: Parse a "<float>:<id>" cursor. Invalid input returns (None, "") to fall back to OFFSET.
     # The id segment may contain any character except ':', so split only at the first ':'.
@@ -900,60 +964,8 @@ class SQLiteStorage(StorageDriver):
         conditions = ["is_deleted = 0"]
         params: list = []
         if filters:
-            ownership_type = filters.get("ownership_type")
-            if ownership_type:
-                conditions.append("ownership_type = ?")
-                params.append(ownership_type)
-            project_id = filters.get("project_id")
-            if project_id:
-                conditions.append("project_id = ?")
-                params.append(project_id)
-            artifact_type = filters.get("type")
-            if artifact_type:
-                conditions.append("type = ?")
-                params.append(artifact_type)
-            kind = filters.get("kind")
-            if kind:
-                conditions.append("kind = ?")
-                params.append(kind)
-            is_starred = filters.get("is_starred")
-            if is_starred is not None:
-                conditions.append("is_starred = ?")
-                params.append(_coerce_bool("is_starred", is_starred))
-            is_pinned = filters.get("is_pinned")
-            if is_pinned is not None:
-                conditions.append("is_pinned = ?")
-                params.append(_coerce_bool("is_pinned", is_pinned))
-            folder_id = filters.get("folder_id")
-            if folder_id:
-                conditions.append("folder_id = ?")
-                params.append(folder_id)
-            tag_id = filters.get("tag_id")
-            if tag_id:
-                conditions.append(
-                    "id IN (SELECT artifact_id FROM artifact_tag_map WHERE tag_id = ?)"
-                )
-                params.append(tag_id)
-            in_project_kb = filters.get("in_project_kb")
-            if in_project_kb is not None:
-                conditions.append("in_project_kb = ?")
-                params.append(_coerce_bool("in_project_kb", in_project_kb))
-            name_search = filters.get("name_search")
-            if name_search:
-                conditions.append("name LIKE ?")
-                params.append(f"%{name_search}%")
-            owner_user_id = filters.get("owner_user_id")
-            if owner_user_id:
-                conditions.append("owner_user_id = ?")
-                params.append(owner_user_id)
-            since = filters.get("since")
-            if since is not None:
-                conditions.append("created_at >= ?")
-                params.append(_coerce_float("since", since))
-            until = filters.get("until")
-            if until is not None:
-                conditions.append("created_at <= ?")
-                params.append(_coerce_float("until", until))
+            extra, params = _artifact_filter_conditions(filters)
+            conditions.extend(extra)
         where = " AND ".join(conditions)
         # P2-7/F6: Keyset pagination — single-column DESC sort on updated_at/created_at supports cursors;
         # WHERE (sort_col, id) < (cursor_val, cursor_id) replaces OFFSET deep pagination (avoids scan + dropped rows).
@@ -1252,12 +1264,20 @@ class SQLiteStorage(StorageDriver):
     # ── recycle bin ────────────────────────────────────────────
 
     def list_recycle(
-        self, page: int = 1, page_size: int = 20
+        self,
+        filters: dict | None = None,
+        page: int = 1,
+        page_size: int = 20,
     ) -> tuple[list[Artifact], int]:
+        # Issue #144: accept the same filter set as list_all_artifacts so
+        # multi-tenant callers can scope the recycle bin (owner_user_id et al).
         # P1-5/M5: Harden pagination inputs
         page, page_size = _clamp_pagination(page, page_size)
         conditions = ["is_deleted = 1"]
         params: list = []
+        if filters:
+            extra, params = _artifact_filter_conditions(filters)
+            conditions.extend(extra)
         where = " AND ".join(conditions)
         with self._read_conn() as conn:
             count_cur = conn.execute(

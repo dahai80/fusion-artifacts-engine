@@ -565,9 +565,9 @@ class ArtifactEngine:
     # ── P1: recycle bin ────────────────────────────────────────
 
     def list_recycle(
-        self, page: int = 1, page_size: int = 20
+        self, filters: dict | None = None, page: int = 1, page_size: int = 20
     ) -> tuple[list[Artifact], int]:
-        artifacts, total = self.storage.list_recycle(page, page_size)
+        artifacts, total = self.storage.list_recycle(filters, page, page_size)
         logger.info("list_recycle: %d/%d page=%s", len(artifacts), total, page)
         return artifacts, total
 

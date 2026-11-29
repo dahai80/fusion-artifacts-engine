@@ -18,6 +18,16 @@ source_of_truth:
 
 All notable changes to fusion-artifacts-engine are documented here.
 
+## 0.7.25 - 2026-11-29
+
+### Fixed
+
+- client-rpc (#145): the stored default `fetch` reference was called without a receiver, which throws `TypeError: Failed to execute 'fetch' on 'Window': Illegal invocation` in browsers (Bun/Node tolerate it — the package's own tests never caught it). The default is now bound at construction (`fetch.bind(globalThis)`); a caller-provided `options.fetch` is untouched.
+
+### Changed
+
+- Issue #144 (tenant scoping for listings): `artifact.list_recycle` now accepts the same `filters` set as `artifact.list_all` (shared `_artifact_filter_conditions` builder in storage — `owner_user_id`, `project_id`, `type`, `kind`, `name_search`, etc.); the `owner_user_id` filter on `artifact.list_all` storage (already present) is covered by a regression test. New `enforce_caller_scope: true` param on both listing RPCs derives `owner_user_id` from the request's `caller_user_id` (gateway-stamped identity) instead of trusting client filters — defense in depth for per-tenant proxies; missing `caller_user_id` with the flag on is `-32602`. Contract documented in `docs/acl-semantics.md`.
+
 ## 0.7.24 - 2026-11-29
 
 ### Fixed

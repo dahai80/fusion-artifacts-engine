@@ -716,12 +716,31 @@ class RPCHandler:
         )
         return {"artifact": dup.model_dump()}
 
+    def _scoped_filters(self, params: dict) -> dict:
+        # Issue #144: defense-in-depth tenant scoping for listings. With
+        # enforce_caller_scope=true the handler derives owner_user_id from the
+        # authenticated caller_user_id (the gateway-injected identity per
+        # docs/acl-semantics.md) instead of trusting client-supplied filters —
+        # a proxy that stamps identity can enable this so per-tenant callers
+        # cannot list other tenants' rows. Without the flag, filters pass
+        # through unchanged (backward compatible single-tenant behavior).
+        filters = dict(params.get("filters") or {})
+        if params.get("enforce_caller_scope"):
+            caller = params.get("caller_user_id")
+            if not caller:
+                raise RpcError(
+                    -32602,
+                    "enforce_caller_scope requires caller_user_id",
+                )
+            filters["owner_user_id"] = caller
+        return filters or None
+
     async def _list_all(self, params: dict) -> dict:
         sort = params.get("sort", "updated_at")
         # P2-2/M1+F2: read offloaded via to_thread
         artifacts, total = await asyncio.to_thread(
             self.engine.list_all_artifacts,
-            filters=params.get("filters"),
+            filters=self._scoped_filters(params),
             sort=sort,
             page=params.get("page", 1),
             page_size=params.get("page_size", 20),
@@ -754,6 +773,7 @@ class RPCHandler:
         # P2-2/M1+F2: read offloaded via to_thread
         artifacts, total = await asyncio.to_thread(
             self.engine.list_recycle,
+            filters=self._scoped_filters(params),
             page=params.get("page", 1),
             page_size=params.get("page_size", 20),
         )
