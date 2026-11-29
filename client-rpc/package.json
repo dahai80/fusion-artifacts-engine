@@ -1,6 +1,6 @@
 {
   "name": "@fusion/artifacts-client",
-  "version": "0.7.25",
+  "version": "0.7.26",
   "description": "Official TypeScript JSON-RPC client for fusion-artifacts-engine (:11451). Contract-tested against contract/rpc-surface.json (issue #141). Consumed by fusion-office as its artifact store of record.",
   "license": "Apache-2.0",
   "type": "module",
