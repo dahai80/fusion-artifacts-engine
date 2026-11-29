@@ -175,13 +175,13 @@ curl -X POST http://127.0.0.1:11451 \
 | `artifact.star` | artifact_id, starred | 收藏/取消收藏 |
 | `artifact.pin` | artifact_id, pinned, chat_id? | 固定/取消固定到聊天 |
 | `artifact.duplicate` | artifact_id | 复制产物（新 ID） |
-| `artifact.list_all` | filters?, sort?, page?, page_size?, cursor? | 列出所有产物（跨会话）；响应含 `next_cursor` 用于游标分页（仅 `updated_at`/`created_at` 排序） |
+| `artifact.list_all` | filters?, sort?, page?, page_size?, cursor? | 列出所有产物（跨会话）；响应含 `next_cursor` 用于游标分页（仅 `updated_at`/`created_at` 排序）；`filters.owner_user_id` 按所有者过滤，`enforce_caller_scope: true` + `caller_user_id` 由服务端推导（v0.7.25，issue #144） |
 
 ### 回收站方法 (P1)
 
 | 方法 | 参数 | 说明 |
 |---|---|---|
-| `artifact.list_recycle` | — | 列出已软删除的产物 |
+| `artifact.list_recycle` | filters?, page?, page_size? | 列出已软删除的产物；接受与 `artifact.list_all` 相同的 `filters`（v0.7.25） |
 | `artifact.restore` | artifact_id | 从回收站恢复 |
 | `artifact.purge_expired` | — | 硬删除过期的回收项 |
 

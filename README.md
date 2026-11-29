@@ -306,13 +306,13 @@ curl -X POST http://127.0.0.1:11451 \
 | `artifact.star` | artifact_id, starred | Star/unstar artifact |
 | `artifact.pin` | artifact_id, pinned, chat_id? | Pin/unpin artifact to chat |
 | `artifact.duplicate` | artifact_id | Duplicate artifact with new ID |
-| `artifact.list_all` | filters?, sort?, page?, page_size?, cursor? | List all artifacts (cross-session); response includes `next_cursor` for keyset pagination (only `updated_at`/`created_at` sort) |
+| `artifact.list_all` | filters?, sort?, page?, page_size?, cursor? | List all artifacts (cross-session); response includes `next_cursor` for keyset pagination (only `updated_at`/`created_at` sort); `filters.owner_user_id` scopes by owner, and `enforce_caller_scope: true` + `caller_user_id` derives it server-side (v0.7.25, issue #144) |
 
 ### Recycle Bin Methods (P1)
 
 | Method | Params | Description |
 |---|---|---|
-| `artifact.list_recycle` | — | List soft-deleted artifacts |
+| `artifact.list_recycle` | filters?, page?, page_size? | List soft-deleted artifacts; accepts the same `filters` as `artifact.list_all` (v0.7.25) |
 | `artifact.restore` | artifact_id | Restore from recycle bin |
 | `artifact.purge_expired` | — | Hard-delete expired recycled items |
 

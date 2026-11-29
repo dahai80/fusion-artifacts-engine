@@ -137,7 +137,10 @@ export class ArtifactsClient {
   constructor(baseUrl: string, options: ArtifactsClientOptions = {}) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
     this.apiKey = options.apiKey;
-    this.fetchImpl = options.fetch ?? fetch;
+    // Bind the default fetch to globalThis: a bare `fetch` reference called
+    // without a receiver throws "Illegal invocation" in browsers (Bun/Node
+    // tolerate it). Callers passing their own fetch keep full control.
+    this.fetchImpl = options.fetch ?? fetch.bind(globalThis);
     this.timeoutMs = options.timeoutMs ?? 30_000;
   }
 
