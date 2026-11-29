@@ -43,6 +43,13 @@ the consumer ACL tests assert against. Engine source of truth:
   `caller_user_id` + `project_id`; the engine does not derive tenancy from the
   API key. A gateway in front of the engine (fusion-identity tenant tokens →
   `caller_user_id`) is the trust boundary.
+- Listings (issue #144): `artifact.list_all` and `artifact.list_recycle` accept
+  `filters.owner_user_id` for tenant-scoped listing. With
+  `enforce_caller_scope: true` the handler derives `owner_user_id` from the
+  request's `caller_user_id` instead of trusting client-supplied filters —
+  gateways that stamp identity should enable it so per-tenant callers cannot
+  list other tenants' rows (missing `caller_user_id` with the flag on is a
+  `-32602` param error).
 
 ## Adversarial examples (assert these in consumer tests)
 
