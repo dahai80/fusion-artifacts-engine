@@ -168,12 +168,12 @@ def test_config_default_vlm_max_image_bytes():
     assert cfg.ai_vlm_max_image_bytes == 5 * 1024 * 1024
 
 
-async def test_create_from_image_oversized_image_business_error(engine):
+async def test_create_from_image_oversized_image_business_error(handler):
     import base64 as b64
 
     from fusion_artifacts_engine.rpc.errors import BusinessRuleError
 
-    h = RPCHandler(engine)
+    h, _eng = handler
     big = b64.b64encode(b"\x00" * 7000 * 1024).decode()
     with pytest.raises(BusinessRuleError, match="image too large"):
         await h.dispatch(
