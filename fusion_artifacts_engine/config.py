@@ -161,6 +161,7 @@ def _flatten_yaml_config(data: dict[str, Any]) -> dict[str, Any]:
             "timeout": ("ai_timeout", None),
             "api_key": ("ai_api_key", None),
             "vlm_model": ("ai_vlm_model", None),
+            "vlm_max_image_bytes": ("ai_vlm_max_image_bytes", None),
         },
         "ipc": {
             "enabled": ("ipc_enabled", None),
@@ -424,6 +425,11 @@ class ArtifactEngineConfig(BaseModel):
     # #142: vision-language model for artifact.create_from_image. Empty = the
     # Qwen2.5-VL default served by fusion-mlx (image parts on /v1/chat/completions).
     ai_vlm_model: str = Field(default="")
+    # #154: decoded-image size cap for artifact.create_from_image (all input
+    # branches: data URL, bare base64, http(s) download, local file). Guards
+    # against multi-hundred-MB payloads that pass the global body limit check
+    # only after the request is already in memory.
+    ai_vlm_max_image_bytes: int = Field(default=5 * 1024 * 1024)
 
     @property
     def gateway_service_key_path(self) -> Path:

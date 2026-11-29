@@ -44,6 +44,7 @@ source_of_truth:
 | `base_url` | fusion-mlx 地址(默认 `http://127.0.0.1:11434`);`ai.generate`/`ai.list_models`/`artifact.create_from_image` 共用 |
 | `model` | 文本生成模型;空 = 取 `/v1/models` 第一个 |
 | `vlm_model` | 图像理解模型(v0.7.23);空 = `mlx-community/Qwen2.5-VL-7B-Instruct-4bit` |
+| `vlm_max_image_bytes` | 图像解码字节上限(v0.7.25, issue #154),默认 `5242880`(5MB);超限报 `-32004` |
 | `api_key` | 上游 fusion-mlx 的 Bearer key |
 | `timeout` | 上游请求超时秒数 |
 

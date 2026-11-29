@@ -144,3 +144,5 @@ ai:
   api_key: ""
   # #142: VLM for artifact.create_from_image; empty = Qwen2.5-VL default
   vlm_model: ""
+  # #154: decoded image size cap (bytes) for artifact.create_from_image
+  vlm_max_image_bytes: 5242880
