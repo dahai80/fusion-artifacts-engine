@@ -104,6 +104,13 @@ def _parse_xlsx(path: Path) -> str:
             max_row=_MAX_SHEET_ROWS, max_col=_MAX_SHEET_COLS, values_only=True
         ):
             cells = [_md_escape_cell(v) for v in row]
+            # openpyxl read_only mode pads every row to max_col with empty cells;
+            # trim trailing empties so the markdown matches the office-api parse
+            # (byte-identical shadow comparison, office consolidation W5).
+            while cells and cells[-1] == "":
+                cells.pop()
+            if not cells:
+                continue
             lines.append("| " + " | ".join(cells) + " |")
             if rows_written == 0:
                 lines.append("|" + "---|" * len(cells))
