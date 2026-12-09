@@ -344,12 +344,47 @@ def maybe_write_back(engine, artifact, version_num: int) -> str | None:
         logger.warning("office write-back: version %s v%s not found", artifact.id, version_num)
         return None
     try:
-        if fmt == "docx":
-            data = markdown_to_docx(version.content)
-        elif fmt == "xlsx":
-            data = markdown_to_xlsx(version.content)
+        from fusion_artifacts_engine.office_api_client import office_ingest_mode, write_markdown
+
+        mode = office_ingest_mode()
+        if mode == "remote":
+            # W6 direction: office-api is the write-back engine; the local
+            # python-docx/openpyxl/python-pptx path is retired.
+            data = write_markdown(fmt, version.content)
         else:
-            data = markdown_to_pptx(version.content)
+            if fmt == "docx":
+                data = markdown_to_docx(version.content)
+            elif fmt == "xlsx":
+                data = markdown_to_xlsx(version.content)
+            else:
+                data = markdown_to_pptx(version.content)
+            if mode == "shadow":
+                import hashlib as _hashlib
+
+                try:
+                    remote = write_markdown(fmt, version.content)
+                    local_sha = _hashlib.sha256(data).hexdigest()
+                    remote_sha = _hashlib.sha256(remote).hexdigest()
+                    if local_sha != remote_sha:
+                        logger.warning(
+                            "office write-back shadow divergence %s v%d: local=%s remote=%s (%d vs %d bytes)",
+                            artifact.id,
+                            version_num,
+                            local_sha[:12],
+                            remote_sha[:12],
+                            len(data),
+                            len(remote),
+                        )
+                    else:
+                        logger.info(
+                            "office write-back shadow match %s v%d", artifact.id, version_num
+                        )
+                except Exception:  # noqa: BLE001
+                    logger.exception(
+                        "office write-back shadow comparison failed for %s v%d",
+                        artifact.id,
+                        version_num,
+                    )
     except Exception:  # noqa: BLE001
         logger.exception("office write-back failed for %s v%d", artifact.id, version_num)
         return None

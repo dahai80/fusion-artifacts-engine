@@ -248,6 +248,7 @@ class OfficeIPCConsumer(DesignIPCConsumer):
     _version_key = "office_version"
 
     def _ingest(self, payload: dict) -> bool:
+        from fusion_artifacts_engine.office_api_client import office_ingest_mode
         from fusion_artifacts_engine.office_ingest import parse_office
 
         session = str(payload.get("session") or "default")
@@ -260,6 +261,57 @@ class OfficeIPCConsumer(DesignIPCConsumer):
         if not path.is_file():
             raise FileNotFoundError(f"office file not found: {file_path}")
         content, fmt, stats = parse_office(path)
+        # W5 dual-write: shadow compares local parse output against office-api
+        # and logs divergence only; remote switches the source of truth.
+        mode = office_ingest_mode()
+        if mode in ("shadow", "remote"):
+            from fusion_artifacts_engine.office_api_client import extract_sections
+
+            try:
+                stream = path.stat().st_size > 50 * 1024 * 1024
+                if stream:
+                    sections = [
+                        item
+                        for item in extract_sections(path.read_bytes(), path.name, stream=True)
+                        if not (isinstance(item, dict) and item.get("done"))
+                    ]
+                    remote_md = "\n".join(s.get("markdown", "") for s in sections)
+                    remote_count = len(sections)
+                else:
+                    body = extract_sections(path.read_bytes(), path.name)
+                    remote_md = body["markdown"]
+                    remote_count = len(body["sections"])
+                if mode == "remote":
+                    content = remote_md
+                    stats = {"format": fmt, "chars": len(content), "headings": remote_count}
+                    logger.info(
+                        "office ingest remote mode: office-api served %s (%d sections)",
+                        path.name,
+                        remote_count,
+                    )
+                else:
+                    import hashlib as _hashlib
+
+                    local_sha = _hashlib.sha256(content.encode("utf-8")).hexdigest()
+                    remote_sha = _hashlib.sha256(remote_md.encode("utf-8")).hexdigest()
+                    if local_sha != remote_sha:
+                        logger.warning(
+                            "office ingest shadow divergence %s: local=%s remote=%s local_chars=%d remote_chars=%d",
+                            path.name,
+                            local_sha[:12],
+                            remote_sha[:12],
+                            len(content),
+                            len(remote_md),
+                        )
+                    else:
+                        logger.info(
+                            "office ingest shadow match %s (%d sections)", path.name, remote_count
+                        )
+            except Exception:  # noqa: BLE001
+                # Shadow/remote extraction must never break the ingest path.
+                if mode == "remote":
+                    raise
+                logger.exception("office ingest shadow comparison failed for %s", path.name)
         metadata_common = {
             "source": self._source_module,
             self._session_key: session,
