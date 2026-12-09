@@ -18,6 +18,22 @@ source_of_truth:
 
 All notable changes to fusion-artifacts-engine are documented here.
 
+## 0.7.28 - 2026-12-09
+
+### Changed
+
+- Issue #160 / W4-W7 (office ingest consolidation, per the office-stack consolidation plan in fusion-office docs/optimize-6-all-1209.md): office-api (:11492) is the single OOXML engine.
+  - W4 — new `office_api_client.py`: pure-stdlib (urllib) client for the office-api `/v1` endpoints with exponential-backoff retries on transient errors, 4xx (except 429) treated as permanent, NDJSON stream consumption, Bearer auth from env.
+  - W5 — dual-write shadow mode: local parse output compared byte-for-byte against office-api (divergence/match logged, never breaks ingest). Byte-identical on docx/xlsx/pptx after porting the trailing-empty-cell trim to the local xlsx parse (openpyxl read_only pads rows to max_col).
+  - W6 — cutover: the in-process python-docx/openpyxl/python-pptx parse and regenerate paths in `office_ingest.py` are deleted. Ingest always extracts via office-api (NDJSON stream above 50MB). `OFFICE_INGEST_MODE` defaults to `remote`; `shadow`/`local` remain as rollback switches, with `local` refusing loudly instead of silently degrading. `.outbox/` write-back export is now opt-in via `FUSION_OFFICE_OUTBOX_ENABLED=1` and always uses office-api `/v1/{fmt}/write`.
+  - W7 — gate tests (`tests/test_w7_gates.py`) pin: no local OOXML imports in `office_ingest.py`, remote default, outbox gate. 776 tests; Golden Corpus shadow probe matched byte-identical on all three formats before cutover.
+
+## 0.7.27 - 2026-11-30
+
+### Fixed
+
+- Issue #157 (PR #158): `artifact.create` RPC dropped `source_module` / `workspace_id` / `workflow_run_id` — `engine.create_artifact` now accepts and threads the three provenance fields, and the RPC layer forwards them (absent = NULL, unchanged for existing callers). Round-trip test pins RPC create with provenance appearing in `artifact.list_by_source` scoped by `workspace_id`/`workflow_run_id`. (Backfilled with this release: the 0.7.27 bump commit missed the client/webui/client-rpc package.json files and this CHANGELOG entry — all three are now at 0.7.28.)
+
 ## 0.7.26 - 2026-11-29
 
 ### Changed
