@@ -248,7 +248,12 @@ class OfficeIPCConsumer(DesignIPCConsumer):
     _version_key = "office_version"
 
     def _ingest(self, payload: dict) -> bool:
-        from fusion_artifacts_engine.office_ingest import parse_office
+        # W6: office-api is the single parse engine; extraction always goes
+        # through the client (sync for <=50MB, NDJSON stream above).
+        from fusion_artifacts_engine.office_api_client import (
+            extract_sections,
+            office_ingest_mode,
+        )
 
         session = str(payload.get("session") or "default")
         version = int(payload.get("version") or 1)
@@ -259,7 +264,36 @@ class OfficeIPCConsumer(DesignIPCConsumer):
         path = Path(file_path).expanduser()
         if not path.is_file():
             raise FileNotFoundError(f"office file not found: {file_path}")
-        content, fmt, stats = parse_office(path)
+        mode = office_ingest_mode()
+        size = path.stat().st_size
+        if mode == "local":
+            # Rollback switch only: local parse was deleted in W6; refuse loudly
+            # instead of silently degrading.
+            raise RuntimeError(
+                "OFFICE_INGEST_MODE=local is no longer supported (W6 cutover); "
+                "start office-api (:11492) and use remote"
+            )
+        if size > 50 * 1024 * 1024:
+            sections = [
+                item
+                for item in extract_sections(path.read_bytes(), path.name, stream=True)
+                if not (isinstance(item, dict) and item.get("done"))
+            ]
+            content = "\n".join(s.get("markdown", "") for s in sections)
+            headings = len(sections)
+        else:
+            body = extract_sections(path.read_bytes(), path.name)
+            content = body["markdown"]
+            headings = len(body["sections"])
+        fmt = path.suffix.lower().lstrip(".")
+        if fmt not in ("docx", "xlsx", "pptx"):
+            raise ValueError(f"unsupported office format: {path.suffix or '(none)'}")
+        stats = {"format": fmt, "chars": len(content), "headings": headings}
+        logger.info(
+            "office ingest remote mode: office-api served %s (%d sections)",
+            path.name,
+            headings,
+        )
         metadata_common = {
             "source": self._source_module,
             self._session_key: session,
