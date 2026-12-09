@@ -27,10 +27,12 @@ def office_api_url() -> str:
 
 
 def office_ingest_mode() -> str:
-    mode = os.environ.get("OFFICE_INGEST_MODE", INGEST_MODE_LOCAL).lower()
+    # W6 cutover: remote is the default; shadow/local remain only as rollback
+    # switches (local now refuses loudly in the consumer).
+    mode = os.environ.get("OFFICE_INGEST_MODE", INGEST_MODE_REMOTE).lower()
     if mode not in (INGEST_MODE_LOCAL, INGEST_MODE_SHADOW, INGEST_MODE_REMOTE):
-        logger.warning("invalid OFFICE_INGEST_MODE %r, falling back to local", mode)
-        return INGEST_MODE_LOCAL
+        logger.warning("invalid OFFICE_INGEST_MODE %r, falling back to remote", mode)
+        return INGEST_MODE_REMOTE
     return mode
 
 
