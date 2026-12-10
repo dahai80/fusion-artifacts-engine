@@ -18,6 +18,12 @@ source_of_truth:
 
 All notable changes to fusion-artifacts-engine are documented here.
 
+## 0.7.29 - 2026-12-10
+
+### Added
+
+- Issue #163 (PR #164): chat-produced HTML artifact persistence + preview URL. `POST /api/v1/artifacts/html` accepts `{html, name?, origin?, session_id?, ...}` and returns `{id, url, share_url}` — the html is persisted as a regular versioned `html` artifact in the engine file store plus an auto-created view share; the site's preview iframe can now use `src={url}` instead of an ephemeral `srcDoc`. `origin` is stamped as `source_module` provenance (default `chat-html`, queryable via `artifact.list_by_source`) and `metadata.origin`; optional `project_id`/`owner_user_id`/`workspace_id`/`workflow_run_id`/`idempotency_key` forward to `artifact.create` (replay dedupe shared). Preview served by new public `GET /s/{share_id}/raw` (same public rate-limit bucket as the share page): stored content returned byte-for-byte with no sanitization, contained by a `Content-Security-Policy: sandbox allow-scripts` header (opaque unique origin even when opened directly); HTML-only (404 otherwise) and dies with the share (revoke → 410). Storage-shim decision: the engine serves content unchanged — no shim injection or stripping; callers keep their own localStorage shim (documented in README/README_CN). Retention: chat-origin artifacts are ordinary artifacts — the existing recycle bin + `security.recycle_retention_days` GC covers them, no separate policy. 10 new tests; 786 total.
+
 ## 0.7.28 - 2026-12-09
 
 ### Changed
