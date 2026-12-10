@@ -406,6 +406,12 @@ class JSONRPCHandler(BaseHTTPRequestHandler):
         if len(sp) == 2 and sp[0] == "s":
             self._handle_share_page(sp[1])
             return
+        # #163: raw HTML preview /s/<share_id>/raw - serves the stored artifact
+        # bytes verbatim (no wrapper, no sanitization) for chat-produced HTML
+        # apps; CSP sandbox header is the containment (see _handle_share_raw).
+        if len(sp) == 3 and sp[0] == "s" and sp[2] == "raw":
+            self._handle_share_raw(sp[1])
+            return
         # #76: web GUI. GET / returns index.html, GET /assets/* returns build output.
         # Only active when webui_dist exists (stays 404 on source installs without dist; REST/RPC unaffected).
         if self._try_serve_webui():
@@ -546,6 +552,57 @@ class JSONRPCHandler(BaseHTTPRequestHandler):
         )
         logger.info("share page %s served artifact %s", share_id, artifact_id)
         self._send_share_html(200, html)
+
+    def _handle_share_raw(self, share_id: str) -> None:
+        # #163: raw HTML preview. Serves the persisted artifact content byte-for-byte
+        # so chat-generated HTML apps run with full fidelity (scripts, styles, CDN
+        # includes). No sanitization by design - fidelity is the point. Containment
+        # is the `CSP: sandbox allow-scripts` header: the document gets a unique
+        # opaque origin, so scripts run but storage/cookies/same-origin access are
+        # blocked regardless of how the URL is opened (iframe or direct). Callers
+        # that need localStorage keep supplying their own in-memory shim (the site
+        # already does). HTML-only: other artifact types have no raw preview.
+        engine = self.server._rpc_handler.engine
+        if not self.server._rate_limiter.check_public():
+            self._send_share_html(429, _share_notice_page("Too many requests", "Please retry shortly."))
+            return
+        if not _SHARE_ID_RE.fullmatch(share_id):
+            self._send_share_html(404, _share_notice_page("Not found", "This share link is not valid."))
+            return
+        result = engine.get_public_share(share_id)
+        status = result.get("status")
+        if status == "gone":
+            reason = result.get("reason", "unavailable")
+            logger.info("raw preview %s gone: %s", share_id, reason)
+            self._send_share_html(410, _share_notice_page("Link expired", f"This share link is {reason}."))
+            return
+        if status != "ok":
+            self._send_share_html(404, _share_notice_page("Not found", "This share link does not exist."))
+            return
+        artifact = engine.get_artifact(result["artifact"]["id"])
+        if artifact is None or artifact.type != "html":
+            self._send_share_html(
+                404, _share_notice_page("Not available", "Raw preview is only available for HTML artifacts.")
+            )
+            return
+        version = engine.get_version_content(artifact.id)
+        if version is None:
+            self._send_share_html(404, _share_notice_page("Not found", "Artifact content is missing."))
+            return
+        body = (version.content or "").encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Security-Policy", "sandbox allow-scripts")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        rid = getattr(self, "_request_id", None)
+        if rid:
+            self.send_header(_REQUEST_ID_HEADER, rid)
+        self.end_headers()
+        self.wfile.write(body)
+        logger.info("raw preview %s served artifact %s", share_id, artifact.id)
 
     def _send_share_html(self, status: int, html_body: str) -> None:
         body = html_body.encode("utf-8")
@@ -739,6 +796,60 @@ class JSONRPCHandler(BaseHTTPRequestHandler):
                 return
             self._send_rest_response(201, result)
             return
+        # #163: POST /api/v1/artifacts/html - accept chat-produced HTML for
+        # persistence + preview URL. Thin composition over artifact.create
+        # (type=html, origin stamped as provenance) + artifact.create_share
+        # (auto view share), so REST and RPC stay in parity and the SSE
+        # artifact.created event fires. Response url is the raw preview the
+        # site's sandboxed iframe should load via src=; share_url is the
+        # human-facing /s/ wrapper page.
+        if len(path_parts) == 4 and path_parts[2] == "artifacts" and path_parts[3] == "html":
+            html = data.get("html")
+            if not isinstance(html, str) or not html.strip():
+                self._send_rest_response(400, {"error": "html is required and must be a non-empty string"})
+                return
+            origin = data.get("origin")
+            if origin is not None and not isinstance(origin, str):
+                self._send_rest_response(400, {"error": "origin must be a string"})
+                return
+            engine = self.server._rpc_handler.engine
+            metadata = {"origin": origin} if origin else None
+            create_params = {
+                "session_id": data.get("session_id") or "chat-html",
+                "name": data.get("name") or "chat-html",
+                "type": "html",
+                "content": html,
+                "source_module": origin or "chat-html",
+                "metadata": metadata,
+            }
+            for opt in ("idempotency_key", "project_id", "owner_user_id", "workspace_id", "workflow_run_id"):
+                if data.get(opt) is not None:
+                    create_params[opt] = data[opt]
+            try:
+                created = self._run_async(rpc_handler.dispatch("artifact.create", create_params))
+                shared = self._run_async(
+                    rpc_handler.dispatch(
+                        "artifact.create_share",
+                        {"artifact_id": created["artifact"]["id"], "permission": "view"},
+                    )
+                )
+            except Exception as e:
+                self._rest_error_response(e)
+                return
+            share_id = shared["share"]["share_id"]
+            base = engine.config.share_base_url
+            self._send_rest_response(
+                201,
+                {
+                    "id": created["artifact"]["id"],
+                    "url": f"{base}/s/{share_id}/raw",
+                    "share_url": f"{base}/s/{share_id}",
+                    "artifact": created["artifact"],
+                    "deduplicated": created.get("deduplicated", False),
+                },
+            )
+            return
+
         if len(path_parts) >= 4 and path_parts[2] == "artifacts":
             if len(path_parts) == 4 and path_parts[3] == "create":
                 try:

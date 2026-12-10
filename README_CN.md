@@ -393,7 +393,26 @@ POST /api/v1/folders           # {"name": "...", "parent_id": "..."}
 POST /api/v1/events            # {"artifact_id": "...", "event_type": "..."}
 POST /api/v1/purge             # {}
 POST /api/v1/external/create   # {"source_module": "fusion-mlx", "workspace_id": "ws-001", "name": "...", "type": "code", "content": "..."}
+POST /api/v1/artifacts/html    # {"html": "...", "name"?, "origin"?, "session_id"?, "idempotency_key"?} → 201 {id, url, share_url} (#163)
 ```
+
+### 聊天产生的 HTML 持久化 (#163)
+
+`POST /api/v1/artifacts/html` 接收从聊天消息中提取的 HTML，持久化为普通 `html` 产物（版本化、
+落在引擎文件存储），并自动创建 view 分享。响应包含 `id`、`url`（原始预览地址——站点的预览
+iframe 直接用它作为 `src`）和 `share_url`（面向用户的 `/s/` 包装页）。`origin` 会写入
+`source_module` 溯源字段（可用 `artifact.list_by_source` 查询）和 `metadata.origin`；
+未传时 `source_module` 默认 `chat-html`。可选的 `session_id`/`project_id`/`owner_user_id`/
+`workspace_id`/`workflow_run_id`/`idempotency_key` 透传给 `artifact.create`（幂等重放安全）。
+
+预览由 `GET /s/{share_id}/raw` 提供（公开访问，与分享页一致走 public 限流桶）：存储的产物内容
+**逐字节原样返回、不做任何净化**——对生成的 HTML 应用而言保真就是目的。隔离手段是响应头
+`Content-Security-Policy: sandbox allow-scripts`：文档始终运行在不透明唯一 origin 中（脚本能
+执行；localStorage/cookie/同源访问被阻断，直接打开 URL 也一样）。**存储 shim 决策：引擎原样
+返回内容，不注入也不剥离任何 shim**——需要 localStorage 的调用方继续自行向预览注入内存 shim
+（站点现状即如此）。raw 预览仅限 HTML 产物（非 html 返回 404），分享撤销后随之失效（410）。
+保留策略：聊天来源产物就是普通产物——现有回收站 + `security.recycle_retention_days` GC 已覆盖，
+无需单独策略。
 
 ### 运维端点 (运维5 / 运维2)
 

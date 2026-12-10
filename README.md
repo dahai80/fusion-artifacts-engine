@@ -526,8 +526,31 @@ Query parameters for `GET /api/v1/artifacts`:
 ```bash
 POST /api/v1/artifacts           # {"session_id": "...", "name": "...", "type": "code", "content": "..."}  → 201 (collection-create, REST convention) (#100)
 POST /api/v1/artifacts/create    # same as above (legacy alias)
+POST /api/v1/artifacts/html      # {"html": "...", "name"?, "origin"?, "session_id"?, "idempotency_key"?} → 201 {id, url, share_url} (#163)
 POST /api/v1/artifacts/{id}      # {"action": "delete"} → delete; otherwise → artifact.update
 ```
+
+### Chat-produced HTML persistence (#163)
+
+`POST /api/v1/artifacts/html` accepts HTML extracted from a chat message and persists it as a
+regular `html` artifact (versioned, in the engine file store) plus an auto-created view share.
+Response carries `id`, `url` (raw preview — point the site's preview iframe `src` at it), and
+`share_url` (the human-facing `/s/` wrapper page). `origin` is stamped as `source_module`
+provenance (queryable via `artifact.list_by_source`) and in `metadata.origin`; default
+`source_module` is `chat-html`. Optional `session_id`/`project_id`/`owner_user_id`/`workspace_id`/
+`workflow_run_id`/`idempotency_key` are forwarded to `artifact.create` (replay-safe).
+
+The preview is served by `GET /s/{share_id}/raw` (public, like the share page, same public
+rate-limit bucket): the stored artifact content is served **byte-for-byte with no sanitization**
+— fidelity is the point for generated HTML apps. Containment is the
+`Content-Security-Policy: sandbox allow-scripts` response header: the document always runs in an
+opaque unique origin (scripts execute; localStorage/cookies/same-origin access are blocked even
+when the URL is opened directly). **Storage-shim decision: the engine serves content unchanged
+and does not inject or strip any shim** — callers that need localStorage keep injecting their
+own in-memory shim into the preview (the site already does). Raw preview is HTML-only
+(non-html artifacts → 404) and dies with the share (revoke → 410). Retention: chat-origin
+artifacts are ordinary artifacts — the existing recycle bin + `security.recycle_retention_days`
+GC covers them; no separate policy.
 
 All other mutations (rename, star, pin, duplicate, restore, move-to-kb, move-to-folder,
 snapshot, share creation, tags, folders, events, purge, external-source create) are
