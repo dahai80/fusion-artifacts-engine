@@ -20,6 +20,7 @@ a = Analysis(
     datas=[
         (ROOT / "fusion_artifacts_engine" / "default_config.yaml", "fusion_artifacts_engine"),
         (ROOT / "fusion_artifacts_engine" / "webui_dist", "fusion_artifacts_engine/webui_dist"),
+        (ROOT / "fusion_artifacts_engine" / "tokenizer", "fusion_artifacts_engine/tokenizer"),
         *METADATA_DATAS,
     ],
     hiddenimports=[

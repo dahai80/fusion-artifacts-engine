@@ -187,6 +187,13 @@ def _flatten_yaml_config(data: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(section_data, dict):
             logger.warning("Config section %s not a dict, skip: %r", section, section_data)
             continue
+        # #167: unknown keys under a known section used to be stripped silently — a typo like
+        # storage.storage_root fell back to the default with zero trace and was only found via
+        # prod journals. Name every ignored key.
+        for stale_key in sorted(set(section_data) - set(field_map)):
+            logger.warning(
+                "Ignoring unknown config key %s.%s (typo? stale key?)", section, stale_key
+            )
         for yaml_key, (field_name, converter) in field_map.items():
             if yaml_key not in section_data:
                 continue
@@ -203,6 +210,9 @@ def _flatten_yaml_config(data: dict[str, Any]) -> dict[str, Any]:
             if converter is not None:
                 val = converter(val)
             flat[field_name] = val
+    # #167: unknown top-level sections are skipped by the loop above with no trace; name them too.
+    for unknown_section in sorted(set(data) - set(section_map)):
+        logger.warning("Ignoring unknown config section: %s", unknown_section)
     return flat
 
 
