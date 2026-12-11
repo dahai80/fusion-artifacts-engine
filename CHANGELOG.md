@@ -18,6 +18,14 @@ source_of_truth:
 
 All notable changes to fusion-artifacts-engine are documented here.
 
+## 0.7.30 - 2026-12-11
+
+### Fixed
+
+- Issues #167/#168 (PR #169, both found during the #166 production deploy):
+  - #167 — `_flatten_yaml_config` now logs a WARNING naming unknown keys under known sections and unknown top-level sections before skipping them. A typo like `storage.storage_root` used to be stripped silently and the engine fell back to `~/.fusion/artifacts` with zero trace. No merge/override semantics change; the shipped `default_config.yaml` produces zero warnings.
+  - #168 — the cl100k_base BPE ranks blob ships as package data (`tokenizer/cl100k_base.tiktoken`, sha256 `223921b7…` pinned by test, identical to what tiktoken's registry pins). `_get_encoder` builds `tiktoken.Encoding` directly from the bundled blob — no network on the token-count path, so hosts that cannot reach openaipublic no longer hang the first `artifact.create` until the 30s RPC timeout. `get_encoding` remains a fallback only when the bundle is missing. PyInstaller spec bundles the tokenizer dir for the release binaries. Special-token constants mirror the tiktoken 0.12+ registry (the legacy `openai_public` plugin maps ENDOFTEXT to the empty string — the registry dropped it; keeping it makes every `encode()` raise). 8 new tests; 794 total.
+
 ## 0.7.29 - 2026-12-10
 
 ### Added
