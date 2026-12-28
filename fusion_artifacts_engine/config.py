@@ -387,9 +387,14 @@ class ArtifactEngineConfig(BaseModel):
     tracing_enabled: bool = Field(default=False)
     tracing_service_name: str = Field(default="fusion-artifacts-engine")
     # P2-7/F6: high-frequency metadata filter field names. Builds a json_extract expression
-    # index per key so metadata_filter no longer does full table scans. Empty list = no
-    # indexes (backward compatible). Only safe identifier characters allowed.
-    metadata_indexed_keys: list[str] = Field(default_factory=list)
+    # index per key so metadata_filter no longer does full table scans. Only safe identifier
+    # characters allowed. Default = the Omni-IO provenance convention keys
+    # (docs/metadata-convention.md): cross-module producers that write origin_session /
+    # producer_role get index support without per-deploy config. Content fingerprinting is
+    # NOT a metadata key — it lives on the artifacts row (content_hash, artifact.lookup_by_hash).
+    metadata_indexed_keys: list[str] = Field(
+        default_factory=lambda: ["origin_session", "producer_role"]
+    )
     # #75: web-shell integration - self-register the shell manifest to fusion-gateway plus
     # periodic heartbeat. enabled=false (default) zero overhead; enabled=true and api_key
     # configured starts the registration/heartbeat thread.

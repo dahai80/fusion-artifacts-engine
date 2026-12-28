@@ -113,3 +113,13 @@ def test_db_path_and_content_dir():
     config = ArtifactEngineConfig(storage_root=Path("/tmp/test_engine"))
     assert config.db_path == Path("/tmp/test_engine/meta.db")
     assert config.content_dir == Path("/tmp/test_engine/content")
+
+
+def test_default_metadata_indexed_keys_provenance():
+    # Omni-IO audit gap #1 (core-research research/omni-io-skills-eval-1227.md):
+    # provenance convention keys are indexed by default so cross-module
+    # producers that write them get filter/index support without per-deploy
+    # config. Content fingerprinting is NOT a metadata key: it lives on the
+    # artifacts row (content_hash) and is queried via artifact.lookup_by_hash.
+    config = ArtifactEngineConfig()
+    assert config.metadata_indexed_keys == ["origin_session", "producer_role"]
