@@ -748,7 +748,7 @@ storage:
   wal_checkpoint_interval: 300   # env: FUSION_ARTIFACTS_WAL_CHECKPOINT_INTERVAL
 ```
 
-**Metadata indexes (v0.5.0)** — `metadata_indexed_keys` lists high-frequency metadata filter field names. For each key, the engine creates a `json_extract(metadata, '$.<key>')` expression index so `metadata_filter` lookups hit the index instead of a full table scan. Keys must be safe identifiers (letters/underscore/digits); invalid keys are dropped. Empty list = no indexes (backward-compatible default).
+**Metadata indexes (v0.5.0)** — `metadata_indexed_keys` lists high-frequency metadata filter field names. For each key, the engine creates a `json_extract(metadata, '$.<key>')` expression index so `metadata_filter` lookups hit the index instead of a full table scan. Keys must be safe identifiers (letters/underscore/digits); invalid keys are dropped. Empty list = no indexes. Default = the provenance convention keys (see `docs/metadata-convention.md`).
 
 ```yaml
 storage:
