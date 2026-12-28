@@ -109,6 +109,11 @@ class StorageDriver(ABC):
         self, artifact_id: str, content_hash: str
     ) -> None: ...
 
+    @abstractmethod
+    def find_artifacts_by_content_hash(
+        self, content_hash: str, include_deleted: bool = False, limit: int = 50
+    ) -> list[Artifact]: ...
+
     # ── version ────────────────────────────────────────────────
     @abstractmethod
     def save_version(self, version: ArtifactVersion) -> None: ...
