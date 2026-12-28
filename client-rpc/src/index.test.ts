@@ -41,6 +41,8 @@ const UNWRAPPED_ALLOWLIST: ReadonlySet<string> = new Set([
   "artifact.list_by_source",
   "artifact.search_library",
   "artifact.lookup_by_hash",
+  "artifact.record_consumption",
+  "artifact.list_consumers",
   "artifact.retry_archive",
   "artifact.toc",
   "artifact.view",

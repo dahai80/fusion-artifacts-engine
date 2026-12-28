@@ -380,6 +380,15 @@ First-class semantic search over the artifact library, backed by fusion-rag (the
 | `artifact.search_library` | query, top_k?=10, threshold?=0.0, hybrid?=false, filters? | `{results: [{artifact_id, name, type, kind, version, source: rag\|metadata, score?, snippet?, updated_at}], rag_status: ok\|unavailable\|disabled}` — rag hits merged over local metadata rows, ranked by score; rag outage degrades to metadata-only (never fails the search) |
 | `artifact.retry_archive` | artifact_id | `{retried: [vnum], failed: [vnum], status, last_error?}` — re-push versions whose archive failed; failure state is visible in `metadata.rag_archive` (`{failed, last_error, status, updated_at}`) |
 
+### Consumer Accounting (v0.7.18, Omni-IO gap #3)
+
+Cross-session "who reused what" on top of the artifact event log — event type `consumed`, no schema change. Serving layers self-report after resolving content (read paths stay side-effect-free).
+
+| Method | Params | Returns |
+|---|---|---|
+| `artifact.record_consumption` | artifact_id, consumer_session, via?=`lookup_by_hash\|get\|remix\|share\|other`, consumer_role?, content_hash?, note? | `{recorded: true, event_id}` — event's `session_id` stays the artifact owner's; the consumer lives in the payload |
+| `artifact.list_consumers` | artifact_id | `{consumers: [{consumer_session, consumer_role?, via, content_hash?, note?, event_id, created_at}]}` — newest first |
+
 ### Workflow Facade (v0.7.13, issue #119)
 
 Server-to-server contract for pipeline nodes (cowork `product_lifecycle` template, `architecture/product-delivery-pipeline-1105.md` §6/§10): create pipeline docs and mock packs as artifacts, version them per revision round, and hand back stable deep links for decision cards and evidence tables. Auth is the existing module-key model (gateway-injected `fm-` key or `X-API-Key`).

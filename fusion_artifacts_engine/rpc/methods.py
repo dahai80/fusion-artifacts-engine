@@ -183,6 +183,9 @@ class RPCHandler:
             "artifact.list_by_source": self._list_by_source,
             # Omni-IO audit gap #2: cross-session content dedupe
             "artifact.lookup_by_hash": self._lookup_by_hash,
+            # Omni-IO audit gap #3: consumer accounting
+            "artifact.record_consumption": self._record_consumption,
+            "artifact.list_consumers": self._list_consumers,
             # v0.7.17 #129: first-class library search + archive retry
             "artifact.search_library": self._search_library,
             "artifact.retry_archive": self._retry_archive,
@@ -1082,6 +1085,39 @@ class RPCHandler:
             include_deleted=bool(params.get("include_deleted", False)),
         )
         return {"artifacts": [a.model_dump() for a in artifacts]}
+
+    async def _record_consumption(self, params: dict) -> dict:
+        artifact_id = str(params.get("artifact_id") or "").strip()
+        consumer_session = str(params.get("consumer_session") or "").strip()
+        if not artifact_id or not consumer_session:
+            raise RpcError(-32602, "artifact_id and consumer_session are required")
+        from fusion_artifacts_engine.consumer_accounting import record_consumption
+
+        try:
+            event = await asyncio.to_thread(
+                record_consumption,
+                self.engine,
+                artifact_id,
+                consumer_session,
+                via=str(params.get("via") or "other"),
+                consumer_role=params.get("consumer_role"),
+                content_hash=params.get("content_hash"),
+                note=params.get("note"),
+            )
+        except ValueError as e:
+            if "not found" in str(e):
+                raise NotFoundError(str(e))
+            raise RpcError(-32602, str(e))
+        return {"recorded": True, "event_id": event.event_id}
+
+    async def _list_consumers(self, params: dict) -> dict:
+        artifact_id = str(params.get("artifact_id") or "").strip()
+        if not artifact_id:
+            raise RpcError(-32602, "artifact_id is required")
+        from fusion_artifacts_engine.consumer_accounting import list_consumers
+
+        consumers = await asyncio.to_thread(list_consumers, self.engine, artifact_id)
+        return {"consumers": consumers}
 
     # ── #129: first-class library search + archive retry ──
 
