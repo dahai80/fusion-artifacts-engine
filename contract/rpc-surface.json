@@ -31,6 +31,7 @@
     "artifact.list_artifact_tags",
     "artifact.list_by_source",
     "artifact.list_comments",
+    "artifact.list_consumers",
     "artifact.list_events",
     "artifact.list_folders",
     "artifact.list_recycle",
@@ -43,6 +44,7 @@
     "artifact.patch",
     "artifact.pin",
     "artifact.purge_expired",
+    "artifact.record_consumption",
     "artifact.remix",
     "artifact.remove_tag",
     "artifact.rename",
@@ -67,5 +69,5 @@
     "ping",
     "render.visual"
   ],
-  "count": 66
+  "count": 68
 }
