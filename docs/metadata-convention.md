@@ -1,6 +1,23 @@
+---
+doc_id: fusion-artifacts-engine/metadata-convention
+product: fusion-artifacts-engine
+class: app
+entry: service
+doc_type: guide
+title: { zh: "元数据约定", en: "Artifact Metadata Convention" }
+audience: engineer
+status: stable
+version: 0.7.13
+updated: 2026-12-28
+owner: "@dahai"
+source_of_truth:
+  - docs/metadata-convention.md
+  - fusion_artifacts_engine/config.py
+---
+
 # Artifact Metadata Convention
 
-Status: adopted 2026-12-28 (Omni-IO audit gap #1, core-research
+Adopted 2026-12-28 (Omni-IO audit gap #1, core-research
 `research/omni-io-skills-eval-1227.md`)
 
 ## Reserved keys
