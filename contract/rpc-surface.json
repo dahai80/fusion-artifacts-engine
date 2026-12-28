@@ -37,6 +37,7 @@
     "artifact.list_snapshots",
     "artifact.list_tags",
     "artifact.load",
+    "artifact.lookup_by_hash",
     "artifact.move_to_folder",
     "artifact.move_to_project_kb",
     "artifact.patch",
@@ -66,5 +67,5 @@
     "ping",
     "render.visual"
   ],
-  "count": 65
+  "count": 66
 }

@@ -1244,6 +1244,33 @@ class SQLiteStorage(StorageDriver):
             self._conn.commit()
         logger.debug("Updated content_hash for %s", artifact_id)
 
+    def find_artifacts_by_content_hash(
+        self,
+        content_hash: str,
+        include_deleted: bool = False,
+        limit: int = 50,
+    ) -> list[Artifact]:
+        # Omni-IO audit gap #2 (core-research research/omni-io-skills-eval-1227.md):
+        # cross-session dedupe needs a queryable content hash. The hash lives on
+        # the artifacts row (current content); version-level history is out of
+        # scope for this lookup.
+        key = (content_hash or "").strip()
+        if not key:
+            return []
+        conditions = ["content_hash = ?"]
+        params: list = [key]
+        if not include_deleted:
+            conditions.append("is_deleted = 0")
+        params.append(max(1, int(limit)))
+        with self._read_conn() as conn:
+            cur = conn.execute(
+                "SELECT * FROM artifacts WHERE {} ORDER BY updated_at DESC LIMIT ?".format(
+                    " AND ".join(conditions)
+                ),
+                params,
+            )
+            return [_artifact_from_row(r) for r in cur.fetchall()]
+
     def set_active_session(self, artifact_id: str, session_id: str | None) -> None:
         with self._write_lock:
             self._conn.execute(

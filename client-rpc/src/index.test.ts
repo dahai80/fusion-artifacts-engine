@@ -40,6 +40,7 @@ const UNWRAPPED_ALLOWLIST: ReadonlySet<string> = new Set([
   "artifact.create_external",
   "artifact.list_by_source",
   "artifact.search_library",
+  "artifact.lookup_by_hash",
   "artifact.retry_archive",
   "artifact.toc",
   "artifact.view",

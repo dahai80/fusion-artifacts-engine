@@ -181,6 +181,8 @@ class RPCHandler:
             # external module
             "artifact.create_external": self._create_external,
             "artifact.list_by_source": self._list_by_source,
+            # Omni-IO audit gap #2: cross-session content dedupe
+            "artifact.lookup_by_hash": self._lookup_by_hash,
             # v0.7.17 #129: first-class library search + archive retry
             "artifact.search_library": self._search_library,
             "artifact.retry_archive": self._retry_archive,
@@ -1063,6 +1065,21 @@ class RPCHandler:
             workflow_run_id=params.get("workflow_run_id"),
             page=int(params.get("page", 1)),
             page_size=int(params.get("page_size", 200)),
+        )
+        return {"artifacts": [a.model_dump() for a in artifacts]}
+
+    async def _lookup_by_hash(self, params: dict) -> dict:
+        content_hash = str(params.get("content_hash") or "").strip()
+        if not content_hash:
+            raise RpcError(-32602, "content_hash is required")
+        from fusion_artifacts_engine.long_context import lookup_by_hash
+
+        artifacts = await asyncio.to_thread(
+            lookup_by_hash,
+            self.engine,
+            content_hash,
+            limit=int(params.get("limit", 50)),
+            include_deleted=bool(params.get("include_deleted", False)),
         )
         return {"artifacts": [a.model_dump() for a in artifacts]}
 

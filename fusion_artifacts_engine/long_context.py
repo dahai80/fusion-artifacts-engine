@@ -390,3 +390,17 @@ def history_query_hint(engine, artifact) -> dict:
         "filter": {"artifact_id": artifact.id},
         "note": "query fusion-rag /bases/{kb_id}/search with filter.artifact_id; doc_name=<artifact_id>_v<N>.txt",
     }
+
+
+def lookup_by_hash(
+    engine,
+    content_hash: str,
+    limit: int = 50,
+    include_deleted: bool = False,
+):
+    # Omni-IO audit gap #2: cross-session dedupe via the artifacts row
+    # content_hash. Module-level (like search_library) to respect the H7
+    # engine.py size cap.
+    return engine.storage.find_artifacts_by_content_hash(
+        content_hash, include_deleted=include_deleted, limit=limit
+    )
